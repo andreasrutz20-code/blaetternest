@@ -14,7 +14,8 @@ let tok = 0, lastT = 0, want = null, voices = [];
 const V = () => { voices = window.speechSynthesis?.getVoices() || []; }; V(); if (window.speechSynthesis) speechSynthesis.onvoiceschanged = V;
 const pick = (l) => { const c = voices.filter((v) => v.lang.toLowerCase().startsWith(l)); return c.find((v) => /natural|neural|premium|enhanced|siri/i.test(v.name)) || c.find((v) => v.localService) || c[0]; };
 export const canDevice = (l) => !!window.speechSynthesis && (voices.length === 0 || !!pick(l));
-export const canListen = (b, l) => hasAudio(b, l) || canDevice(l);
+const devOk = (b, l) => (b.own || S.audio.dev) && canDevice(l); // Handy-Stimme nur auf Wunsch (klingt künstlich)
+export const canListen = (b, l) => hasAudio(b, l) || devOk(b, l);
 
 export async function playBook(id, { lang, ch, s, ui = true, stopAt = null } = {}) {
   const b = byId(id); lang = lang || bookLang(b); const pos = S.pos[id];
@@ -25,6 +26,7 @@ export async function playBook(id, { lang, ch, s, ui = true, stopAt = null } = {
 }
 function start(ch, s = 0, play = P.on) {
   P.ch = ch; const c = C(); P.s = Math.min(s, Math.max(0, sentences(c).length - 1)); P.dev = !c.a; meta();
+  if (P.dev && !devOk(byId(P.id), P.lang)) { stopDev(); au.pause(); P.on = false; emit("state"); return play && toast(t("chSoon")); }
   if (P.dev) { au.pause(); if (play) { if (!canDevice(P.lang)) { P.on = false; emit("state"); return toast(t("noVoice")); } P.on = true; speak(); } emit("state"); return; }
   stopDev(); want = P.s > 0 ? c.a.s[P.s] : 0; const u = audioUrl(P.id, P.lang, P.ch); lastT = want;
   if (!au.src.endsWith(u)) { au.src = u; au.load(); } else if (au.readyState > 0) { au.currentTime = want; want = null; }
@@ -74,7 +76,7 @@ function draw(e) {
 const line = (h, c) => { const a = sentences(c), el = $(".pl-line", h); if (el) { el.innerHTML = `<p class="in">${esc(plain(a[P.s] || ""))}</p>`; } };
 function drawFull(h, b, x, c) {
   h.dataset.k = P.id + P.ch + P.lang; const n = P.d.chapters.length;
-  h.innerHTML = `<div class="pl-blur">${cover(b, "", P.lang)}</div><div class="pl-in"><header><button class="ib" data-pl="close" aria-label="${t("close")}">${ic("back", "down")}</button><span>${P.dev ? t("devVoice") : t("audiobook")}</span><button class="ib" data-pl="stop" aria-label="${t("stop")}">${ic("close")}</button></header>
+  h.innerHTML = `<div class="pl-blur">${cover(b, "", P.lang)}</div><div class="pl-in"><header><button class="ib" data-pl="close" aria-label="${t("close")}">${ic("back", "down")}</button><span>${P.dev ? t("devVoice") : x.voice?.length ? `${t("readBy", { n: esc(x.voice.length > 1 ? c.a?.v || x.voice[0] : x.voice[0]) })} · ${t("aiVoice")}` : t("audiobook")}</span><button class="ib" data-pl="stop" aria-label="${t("stop")}">${ic("close")}</button></header>
   <div class="pl-cov ${P.on ? "on" : ""}">${cover(b, "lg", P.lang)}</div>
   <div class="pl-t"><h2>${esc(c.t)}</h2><p>${esc(x.title)} · ${P.ch + 1}/${n}</p></div><div class="pl-line" aria-live="off"></div>
   <input type="range" class="rng" min="0" max="1000" value="0" data-pl="scrub" aria-label="${t("position")}"><div class="pl-tm"><span data-l="now"></span><span data-l="left"></span></div>

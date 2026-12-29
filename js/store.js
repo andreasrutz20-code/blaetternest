@@ -5,7 +5,7 @@ const DEF = {
   reader: { size: 19, font: "literata", lh: 1.55, mar: 1, mode: "auto", flow: "page", just: 0, anim: 1, wake: 1, duo: "", foot: 0, sil: 1 },
   pos: {}, done: {}, chDone: {}, marks: {}, bm: {}, shelf: {}, rate: {}, blang: {},
   log: {}, heard: {}, goal: 10, wpm: 0,
-  audio: { rate: 1, vol: 1 }, kids: { stars: {}, ends: {}, gate: 1, seenSt: 0 },
+  audio: { rate: 1, vol: 1, dev: false }, kids: { stars: {}, ends: {}, gate: 1, seenSt: 0 },
   badges: {}, dl: {}, jar: [], hint: {}, opened: 0,
 };
 const merge = (d, s) => { for (const k in d) if (s[k] === undefined) s[k] = structuredClone(d[k]); else if (d[k] && typeof d[k] === "object" && !Array.isArray(d[k]) && s[k] && typeof s[k] === "object") merge(d[k], s[k]); return s; };

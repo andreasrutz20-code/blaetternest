@@ -49,7 +49,7 @@ function onA(e) { if (!B || P.id !== B.id) return; const h = $("#pict"); h.class
 function pbAct(a, e) {
   if (!B) return; const n = B.pages.length;
   if (a === "close") { return history.length > 1 ? history.back() : (location.hash = "#/kinder"); } if (a === "again") return page(-1); if (a === "fx") { burst(e.clientX, e.clientY, FX[B.id] || ["✨", "💛"], 10); chime([660 + Math.random() * 300, 880]); return; }
-  if (a === "auto") { if (B.auto) { B.auto = false; pause(); return onA("state"); } if (!canListen(B.b, B.lang)) return toast(t("noVoice")); B.auto = true; if (B.i < 0 || B.i >= n) page(0); return setTimeout(speakPage, B.i === 0 ? 450 : 0); }
+  if (a === "auto") { if (B.auto) { B.auto = false; pause(); return onA("state"); } if (!canListen(B.b, B.lang)) return toast(t("audioSoon")); B.auto = true; if (B.i < 0 || B.i >= n) page(0); return setTimeout(speakPage, B.i === 0 ? 450 : 0); }
   const was = B.auto; if (P.on) pause(); page(B.i + (a === "next" ? 1 : -1)); if (was && B.i >= 0 && B.i < n) { B.auto = true; setTimeout(speakPage, 500); } else B.auto = false;
 }
 export function initKids() {
@@ -65,7 +65,7 @@ export function nightView(sel) {
 }
 export function nightInit(root, redraw) {
   const off = onPlayer((e) => { if (P.id !== "naechte" || !N) return; root.classList.toggle("playing", P.on); const sp = $(".gn-moon span", root); if (sp) sp.innerHTML = ic(P.on ? "pause" : "play"); if (e === "s") { const el = $(".gn-line", root); if (el) el.textContent = plain(sentences(P.d.chapters[P.ch])[P.s] || ""); } if (e === "end1") { award("n" + N.wd); const f = S.chDone.naechte ||= []; if (!f.includes(N.wd)) f.push(N.wd); if (f.length > 6) S.done.naechte = Date.now(); save(); setTimeout(() => ambNow() && ambient(""), 9 * 6e4); } });
-  root.onclick = (e) => { const b = e.target.closest("[data-gn]"); if (!b) { document.body.classList.remove("dim"); return; } const a = b.dataset.gn; if (a === "day") { if (P.id === "naechte") stop(); redraw(+b.dataset.i); } if (a === "play") { if (P.id === "naechte" && P.ch === N.wd) P.on ? pause() : resume(); else if (canListen(byId("naechte"), N.l)) playBook("naechte", { lang: N.l, ch: N.wd, s: 0, ui: false }); else toast(t("noVoice")); } if (a === "read") location.hash = `#/lesen/naechte/${N.wd}`; if (a === "amb") { const o = ["", ...AMB], n = o[(o.indexOf(ambNow()) + 1) % o.length]; ambient(n); toast(t(n ? "amb_" + n : "amb_off")); } if (a === "dim") { document.body.classList.add("dim"); toast(t("k_dimOk")); } };
+  root.onclick = (e) => { const b = e.target.closest("[data-gn]"); if (!b) { document.body.classList.remove("dim"); return; } const a = b.dataset.gn; if (a === "day") { if (P.id === "naechte") stop(); redraw(+b.dataset.i); } if (a === "play") { if (P.id === "naechte" && P.ch === N.wd) P.on ? pause() : resume(); else if (canListen(byId("naechte"), N.l)) playBook("naechte", { lang: N.l, ch: N.wd, s: 0, ui: false }); else toast(t("audioSoon")); } if (a === "read") location.hash = `#/lesen/naechte/${N.wd}`; if (a === "amb") { const o = ["", ...AMB], n = o[(o.indexOf(ambNow()) + 1) % o.length]; ambient(n); toast(t(n ? "amb_" + n : "amb_off")); } if (a === "dim") { document.body.classList.add("dim"); toast(t("k_dimOk")); } };
   return () => { off(); document.body.classList.remove("dim"); if (P.id === "naechte") stop(); if (ambNow()) ambient(""); N = null; };
 }
 // --- Elternsperre ---
