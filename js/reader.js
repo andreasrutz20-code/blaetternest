@@ -1,6 +1,6 @@
 // Lese-Ansicht: Seiten blättern oder scrollen, Position satzgenau, Markieren, Suchen, Mitlesen
 import { S, save, addTime, flush } from "./store.js";
-import { byId, getBook, bookLang, L, mins, langsOf } from "./lib.js";
+import { byId, getBook, bookLang, L, mins, langsOf, imgUrl } from "./lib.js";
 import { $, $$, ic, esc, cover, sheet, closeSheet, sheetOpen, toast, fmtMin, burst } from "./ui.js";
 import { t, TAG, LANGS } from "./i18n.js";
 import { P, onPlayer, playBook, sentences, plain, seekS, toggle, ambSheet, canListen, resume } from "./player.js";
@@ -45,12 +45,12 @@ function html(c) {
   const { b, id } = R, quest = b.type === "quest", n = c.i + 1, mk = Object.fromEntries((S.marks[id] || []).filter((m) => m.ch === c.i && m.l === R.lang).map((m) => [m.s, m])); let k = 0, first = true;
   const silOn = O().sil && c.y, sent = (a, ys) => a.map((x, j) => { const i = k++, m = mk[i]; return `<span class="s${m ? " hl " + m.c + (m.note ? " nt" : "") : ""}" data-s="${i}">${silOn && ys ? syl(ys[j]) : md(x)}</span>`; }).join(" ");
   const lab = quest || b.type === "nights" || b.type === "stories" ? "" : `<small>${t("chapter")} ${n}</small>`;
-  let h = `<header class="ch-h">${c.img ? `<img class="ch-img" src="img/${id}/${c.img}.webp" alt="" width="1024" height="${b.imgH || 640}">` : ""}${lab}<h2>${esc(c.t)}</h2><svg class="orn" viewBox="0 0 90 14" aria-hidden="true"><path d="M2 8c12-6 24 4 36-1M88 8c-12-6-24 4-36-1"/><path d="M45 12c-4-3-4-8 0-11 4 3 4 8 0 11Z"/></svg></header>`;
+  let h = `<header class="ch-h">${c.img ? `<img class="ch-img" src="${imgUrl(b, c.img)}" alt="" width="1024" height="${b.imgH || 640}">` : ""}${lab}<h2>${esc(c.t)}</h2><svg class="orn" viewBox="0 0 90 14" aria-hidden="true"><path d="M2 8c12-6 24 4 36-1M88 8c-12-6-24 4-36-1"/><path d="M45 12c-4-3-4-8 0-11 4 3 4 8 0 11Z"/></svg></header>`;
   c.p.forEach((x, i) => {
     if (Array.isArray(x)) { h += `<p class="${first ? "first" : ""}" data-p="${i}">${sent(x, silOn ? c.y[i] : null)}</p>`; first = false; if (R.d2) { const q = R.d2.chapters[c.i]?.p[i]; if (Array.isArray(q)) h += `<p class="duo" lang="${TAG[O().duo]}">${q.map(md).join(" ")}</p>`; } }
     else if (x.h) { h += `<div class="brk" aria-hidden="true">${ic("leaf")}</div>`; first = true; }
     else if (x.n !== undefined) h += `<div class="note" data-p="${i}" style="--rot:${((i * 37) % 5 - 2) * .35}deg"><p>${sent(x.s)}</p><i>– ${esc(x.n)}</i></div>`;
-    else if (x.i) h += `<figure><img src="img/${id}/${x.i}.webp" alt="" loading="lazy" width="1024" height="1024"></figure>`;
+    else if (x.i) h += `<figure><img src="${imgUrl(b, x.i)}" alt="" loading="lazy" width="1024" height="1024"></figure>`;
     else if (x.c) h += `<div class="choices">${x.c.map(([z, w]) => `<button class="choice" data-go="${z}">${esc(w)}${ic("next")}</button>`).join("")}</div>`;
     else if (x.e) h += endBox(x.e);
   });

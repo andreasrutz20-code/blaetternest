@@ -1,6 +1,7 @@
 // Hörbuch-Player: Datei oder Gerätestimme, satzgenau, Schlaf-Timer, Sperrbildschirm-Steuerung
 import { S, save, addTime } from "./store.js";
-import { byId, getBook, bookLang, L, audioUrl, mins, hasAudio } from "./lib.js";
+import { byId, getBook, bookLang, L, audioUrl, mins, hasAudio, coverUrl } from "./lib.js";
+import { audioSrc, dlState } from "./offline.js";
 import { $, ic, esc, cover, sheet, closeSheet, toast, fmtT } from "./ui.js";
 import { t, TAG } from "./i18n.js";
 import { AMB, ambient, ambNow, ambVol, getVol } from "./ambient.js";
@@ -10,7 +11,10 @@ const subs = new Set(); export const onPlayer = (f) => (subs.add(f), () => subs.
 const C = () => P.d?.chapters[P.ch];
 export const sentences = (c) => c._s ||= c.p.flatMap((x) => Array.isArray(x) ? x : x.s || []);
 export const plain = (x) => x.replace(/_/g, "").replace(/·/g, "");
-let tok = 0, lastT = 0, want = null, voices = [];
+let tok = 0, lastT = 0, want = null, voices = [], cur = "", ld = 0, busy = false, free = false;
+// iPhone: Der Ton darf nur starten, wenn der Player direkt beim Antippen einmal angesprochen wurde
+const SIL = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+const unlock = () => { if (free) return; free = true; if (au.getAttribute("src")) return; au.src = SIL; au.play().catch(() => {}); };
 const V = () => { voices = window.speechSynthesis?.getVoices() || []; }; V(); if (window.speechSynthesis) speechSynthesis.onvoiceschanged = V;
 const pick = (l) => { const c = voices.filter((v) => v.lang.toLowerCase().startsWith(l)); return c.find((v) => /natural|neural|premium|enhanced|siri/i.test(v.name)) || c.find((v) => v.localService) || c[0]; };
 export const canDevice = (l) => !!window.speechSynthesis && (voices.length === 0 || !!pick(l));
@@ -18,7 +22,7 @@ const devOk = (b, l) => (b.own || S.audio.dev) && canDevice(l); // Handy-Stimme 
 export const canListen = (b, l) => hasAudio(b, l) || devOk(b, l);
 
 export async function playBook(id, { lang, ch, s, ui = true, stopAt = null } = {}) {
-  const b = byId(id); lang = lang || bookLang(b); const pos = S.pos[id];
+  unlock(); const b = byId(id); lang = lang || bookLang(b); const pos = S.pos[id];
   let d; try { d = await getBook(id, lang); } catch { return toast(t("offline")); }
   const nc = Math.min(d.chapters.length - 1, ch ?? pos?.ch ?? 0), ns = s ?? (ch === undefined || ch === pos?.ch ? pos?.s : 0) ?? 0;
   stopDev(); P.id = id; P.lang = lang; P.d = d; P.stopAt = stopAt; if (S.done[id] && ch === undefined) { delete S.done[id]; }
@@ -28,14 +32,15 @@ function start(ch, s = 0, play = P.on) {
   P.ch = ch; const c = C(); P.s = Math.min(s, Math.max(0, sentences(c).length - 1)); P.dev = !c.a; meta();
   if (P.dev && !devOk(byId(P.id), P.lang)) { stopDev(); au.pause(); P.on = false; emit("state"); return play && toast(t("chSoon")); }
   if (P.dev) { au.pause(); if (play) { if (!canDevice(P.lang)) { P.on = false; emit("state"); return toast(t("noVoice")); } P.on = true; speak(); } emit("state"); return; }
-  stopDev(); want = P.s > 0 ? c.a.s[P.s] : 0; const u = audioUrl(P.id, P.lang, P.ch); lastT = want;
-  if (!au.src.endsWith(u)) { au.src = u; au.load(); } else if (au.readyState > 0) { au.currentTime = want; want = null; }
-  au.playbackRate = au.defaultPlaybackRate = S.audio.rate; if (play) resume(); emit("state");
+  stopDev(); want = P.s > 0 ? c.a.s[P.s] : 0; const u = audioUrl(P.id, P.lang, P.ch) + "?h=" + (L(byId(P.id), P.lang).ch[P.ch].k || ""); lastT = want;
+  const go = (src) => { busy = false; au.src = src; au.load(); au.playbackRate = au.defaultPlaybackRate = S.audio.rate; if (P.on) resume(); };
+  if (cur !== u) { cur = u; const my = ++ld; if (dlState(byId(P.id), P.lang)?.a) { busy = true; if (play) P.on = true; audioSrc(P.id, P.lang, P.ch).then((x) => my === ld && P.d && go(x || u)); } else { if (play) P.on = true; go(u); } }
+  else { if (!busy && au.readyState > 0) { au.currentTime = want; want = null; } au.playbackRate = au.defaultPlaybackRate = S.audio.rate; if (play) resume(); } emit("state");
 }
-export function resume() { if (!P.d) return; P.on = true; if (P.dev) speak(); else au.play().catch((e) => { if (e.name !== "AbortError") { P.on = false; emit("state"); toast(t(navigator.onLine ? "playErr" : "offline")); } }); emit("state"); }
+export function resume() { if (!P.d) return; P.on = true; if (P.dev) speak(); else if (busy) return emit("state"); else au.play().catch((e) => { if (e.name !== "AbortError") { P.on = false; emit("state"); toast(t(navigator.onLine ? "playErr" : "offline")); } }); emit("state"); }
 export function pause() { P.on = false; if (P.dev) stopDev(); else au.pause(); emit("state"); save(); }
 export const toggle = () => P.on ? pause() : resume();
-export function stop() { pause(); P.id = ""; P.d = null; P.sleep = null; au.removeAttribute("src"); emit("stop"); closePlayer(); }
+export function stop() { pause(); P.id = ""; P.d = null; P.sleep = null; ld++; busy = false; cur = ""; au.removeAttribute("src"); emit("stop"); closePlayer(); }
 export function seekS(s) { const c = C(); if (!c) return; s = Math.max(0, Math.min(s, sentences(c).length - 1)); P.s = s; if (P.dev) { stopDev(); if (P.on) speak(); } else { au.currentTime = c.a.s[s]; lastT = au.currentTime; } track(); emit("s"); }
 export function skip(sec) { const c = C(); if (!c) return; if (P.dev) return seekS(P.s + (sec > 0 ? 2 : -2)); const x = au.currentTime + sec; if (x >= (au.duration || c.a.d) - .5) return chapter(1); au.currentTime = Math.max(0, x); lastT = au.currentTime; tick(true); }
 export function chapter(n) { const k = P.ch + n; if (n < 0 && time() > 4 && !P.dev) { au.currentTime = 0; lastT = 0; return tick(true); } if (k >= 0 && k < P.d.chapters.length) start(k, 0); }
@@ -45,8 +50,8 @@ export const dur = () => P.dev ? 0 : C()?.a?.d || au.duration || 0;
 export function rate(r) { S.audio.rate = r; au.playbackRate = au.defaultPlaybackRate = r; save(); if (P.dev && P.on) { stopDev(); speak(); } emit("rate"); }
 function track() { const c = C(); if (!c || P.stopAt) return; const n = sentences(c).length; S.pos[P.id] = { ch: P.ch, s: P.s, pct: (c.w0 + c.w * (P.s / Math.max(1, n))) / P.d.tot * 100, t: Date.now(), l: P.lang }; if (!S.shelf[P.id] || S.shelf[P.id] === "want") S.shelf[P.id] = "reading"; save(); }
 function tick(force) { const c = C(); if (!c?.a) return; const x = au.currentTime, a = c.a.s; if (x > lastT && x - lastT < 2) addTime((x - lastT) / S.audio.rate, "heard"); lastT = x; let lo = 0, hi = a.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; a[m] <= x + .06 ? lo = m : hi = m - 1; } if (lo !== P.s || force) { P.s = lo; if (P.stopAt && lo >= P.stopAt[1]) { const e = P.stopAt[0]; pause(); return emit("part:" + e); } track(); emit("s"); } emit("t"); }
-au.addEventListener("timeupdate", () => tick()); au.addEventListener("loadedmetadata", () => { if (want !== null) { au.currentTime = want; want = null; } au.playbackRate = S.audio.rate; });
-au.addEventListener("ended", () => done()); au.addEventListener("pause", () => { if (P.on && !P.dev && !au.ended && !au.seeking && au.readyState > 2) { P.on = false; emit("state"); } }); au.addEventListener("play", () => { if (!P.on) { P.on = true; emit("state"); } au.playbackRate = S.audio.rate; });
+au.addEventListener("timeupdate", () => tick()); au.addEventListener("loadedmetadata", () => { if (!cur) return; if (want !== null) { au.currentTime = want; want = null; } au.playbackRate = S.audio.rate; });
+au.addEventListener("ended", () => P.d && cur && done()); au.addEventListener("pause", () => { if (P.on && !P.dev && !au.ended && !au.seeking && au.readyState > 2) { P.on = false; emit("state"); } }); au.addEventListener("play", () => { if (!P.d || !cur) return; if (!P.on) { P.on = true; emit("state"); } au.playbackRate = S.audio.rate; });
 au.addEventListener("error", () => { if (P.id && au.getAttribute("src")) { P.on = false; emit("state"); toast(t(navigator.onLine ? "playErr" : "offline")); } });
 function done() {
   const f = S.chDone[P.id] ||= []; if (!f.includes(P.ch)) f.push(P.ch); emit("ch:" + P.ch);
@@ -59,7 +64,7 @@ function speak() { const c = C(), all = sentences(c), my = ++tok; if (P.s >= all
 // Schlaf-Timer
 export function sleep(m) { P.sleep = m === 0 ? null : m === "end" ? { end: true } : { until: Date.now() + m * 6e4 }; emit("sleepset"); }
 setInterval(() => { if (P.sleep?.until) { const r = P.sleep.until - Date.now(); if (r <= 0) { P.sleep = null; pause(); ambient(""); au.volume = 1; emit("sleep"); } else { if (r < 12000) au.volume = Math.max(.05, r / 12000); emit("t"); } } }, 1000);
-function meta() { if (!("mediaSession" in navigator) || !window.MediaMetadata) return; const b = byId(P.id), x = L(b, P.lang), ms = navigator.mediaSession; ms.metadata = new MediaMetadata({ title: C().t, artist: x.title, album: "Blätternest", artwork: b.own ? [] : [{ src: new URL(`img/cover/${b.id}.${P.lang}.webp`, location.href).href, sizes: "600x900", type: "image/webp" }] }); const H = { play: resume, pause, seekbackward: () => skip(-15), seekforward: () => skip(15), previoustrack: () => chapter(-1), nexttrack: () => chapter(1), seekto: (e) => { au.currentTime = e.seekTime; lastT = e.seekTime; tick(true); } }; for (const k in H) try { ms.setActionHandler(k, H[k]); } catch {} }
+function meta() { if (!("mediaSession" in navigator) || !window.MediaMetadata) return; const b = byId(P.id), x = L(b, P.lang), ms = navigator.mediaSession; ms.metadata = new MediaMetadata({ title: C().t, artist: x.title, album: "Blätternest", artwork: b.own ? [] : [{ src: new URL(coverUrl(b, P.lang), location.href).href, sizes: "600x900", type: "image/webp" }] }); const H = { play: resume, pause, seekbackward: () => skip(-15), seekforward: () => skip(15), previoustrack: () => chapter(-1), nexttrack: () => chapter(1), seekto: (e) => { au.currentTime = e.seekTime; lastT = e.seekTime; tick(true); } }; for (const k in H) try { ms.setActionHandler(k, H[k]); } catch {} }
 
 // --- Oberfläche ---
 const left = () => { const c = C(); return P.dev ? mins(c.w * (1 - P.s / Math.max(1, sentences(c).length)), byId(P.id)) + " min" : "−" + fmtT((dur() - time()) / S.audio.rate); };

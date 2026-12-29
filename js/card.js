@@ -1,11 +1,11 @@
 // Zitatkarte als Bild (1080×1920) zum Teilen
 import { esc, sheet, toast, $, $$ } from "./ui.js";
 import { t } from "./i18n.js";
-import { L } from "./lib.js";
+import { L, coverUrl } from "./lib.js";
 const ST = [["#FBF6EC", "#2F3A34", "#B5716F"], ["#27334F", "#EFE7D8", "#EBC47A"], ["#E3EBDD", "#2B3A2C", "#4F6B55"], ["#F5E1DC", "#4A2E2C", "#B5716F"]];
 export async function quoteCard(b, lang, txt, chap) {
   let k = 0; const x = L(b, lang), box = sheet(`<h3>${t("quote")}</h3><canvas width="1080" height="1920" class="qc"></canvas><div class="chips mid">${ST.map((s, i) => `<button class="dot" data-k="${i}" style="background:${s[0]};border-color:${s[2]}"></button>`).join("")}</div><button class="btn wide" data-share>${t("shareImg")}</button>`, { cls: "tall", on: async (e) => { const d = e.target.closest("[data-k]"); if (d) { k = +d.dataset.k; draw(); } if (e.target.closest("[data-share]")) { const bl = await new Promise((r) => cv.toBlob(r, "image/png")); const f = new File([bl], "zitat.png", { type: "image/png" }); try { if (navigator.canShare?.({ files: [f] })) await navigator.share({ files: [f] }); else { const a = document.createElement("a"); a.href = URL.createObjectURL(bl); a.download = "zitat.png"; a.click(); toast(t("saved")); } } catch {} } } });
-  const cv = $("canvas", box), c = cv.getContext("2d"), im = new Image(); if (!b.own) { im.src = `img/cover/${b.id}.${lang}.webp`; await im.decode().catch(() => {}); } await Promise.all([document.fonts.load("600 80px Fraunces"), document.fonts.load("700 40px Nunito")]).catch(() => {});
+  const cv = $("canvas", box), c = cv.getContext("2d"), im = new Image(); if (!b.own) { im.src = coverUrl(b, lang); await im.decode().catch(() => {}); } await Promise.all([document.fonts.load("600 80px Fraunces"), document.fonts.load("700 40px Nunito")]).catch(() => {});
   const wrap = (s, w) => { const o = []; let l = ""; for (const q of s.split(" ")) { if (c.measureText(l + " " + q).width > w && l) { o.push(l); l = q; } else l = l ? l + " " + q : q; } o.push(l); return o; };
   function draw() {
     const [bg, ink, ac] = ST[k]; c.fillStyle = bg; c.fillRect(0, 0, 1080, 1920); c.globalAlpha = .1; c.fillStyle = ac; for (let i = 0; i < 9; i++) { c.save(); c.translate((i * 397 + 90) % 1080, (i * 613 + 120) % 1900); c.rotate(i * 1.3); c.beginPath(); c.moveTo(0, -90); c.quadraticCurveTo(70, 0, 0, 100); c.quadraticCurveTo(-70, 0, 0, -90); c.fill(); c.restore(); } c.globalAlpha = 1;

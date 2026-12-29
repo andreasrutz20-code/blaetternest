@@ -1,7 +1,7 @@
 // kleine Helfer: Symbole, Meldungen, Blätter (Sheets)
 import { t } from "./i18n.js";
 import { S } from "./store.js";
-import { L, bookLang } from "./lib.js";
+import { L, bookLang, coverUrl } from "./lib.js";
 export const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 export const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const P = {
@@ -22,9 +22,9 @@ export const ic = (n, c = "") => `<svg class="ic ${c}" viewBox="0 0 24 24" aria-
 export const squig = '<svg class="squig" viewBox="0 0 120 8" aria-hidden="true"><path d="M2 5c8-5 14 3 22 0s14-4 22 0 14 3 22-1 14-3 22 0 14 3 28-1"/></svg>';
 export function cover(b, cls = "", l) {
   l = l || bookLang(b); const x = L(b, l);
-  return b.own ? `<span class="cov own ${cls}" style="--cc:${b.color}"><i>${esc(x.title)}</i><small>${esc(x.by || "")}</small></span>` : `<span class="cov ${cls}" style="--cc:${b.color}"><img src="img/cover/${b.id}.${l}.webp" alt="${esc(x.title)}" width="400" height="600" loading="lazy" decoding="async"></span>`;
+  return b.own ? `<span class="cov own ${cls}" style="--cc:${b.color}"><i>${esc(x.title)}</i><small>${esc(x.by || "")}</small></span>` : `<span class="cov ${cls}" style="--cc:${b.color}"><img src="${coverUrl(b, l)}" alt="${esc(x.title)}" width="400" height="600" loading="lazy" decoding="async"></span>`;
 }
-let tt; export function toast(msg, act) { const h = $("#toast"); h.innerHTML = `<div class="toast">${msg}${act ? `<button data-toast>${esc(act[0])}</button>` : ""}</div>`; h.classList.add("on"); if (act) $("[data-toast]", h).onclick = () => { h.classList.remove("on"); act[1](); }; clearTimeout(tt); tt = setTimeout(() => h.classList.remove("on"), act ? 9000 : 2600); }
+let tt; export function toast(msg, act) { const h = $("#toast"); h.innerHTML = `<div class="toast"><span>${msg}</span>${act ? `<button data-toast>${esc(act[0])}</button>` : ""}</div>`; h.classList.add("on"); if (act) $("[data-toast]", h).onclick = () => { h.classList.remove("on"); act[1](); }; clearTimeout(tt); tt = setTimeout(() => h.classList.remove("on"), act ? 9000 : 2600); }
 let onclose = null, lastFocus = null;
 export function sheet(html, { cls = "", on, close } = {}) {
   const h = $("#sheet"); lastFocus = document.activeElement; h.className = "on " + cls; h.innerHTML = `<div class="sh-bg" data-shclose></div><div class="sh" role="dialog" aria-modal="true" tabindex="-1"><div class="sh-grip" data-grip></div>${html}</div>`;
